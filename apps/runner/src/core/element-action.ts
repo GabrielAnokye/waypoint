@@ -1,11 +1,13 @@
 import type { ElementHandle, Frame, Locator as PwLocator, Page } from 'playwright';
 import {
+  type FeatureScores,
   type HealingTelemetry,
   type Locator,
   type LocatorFamily,
   type WorkflowStep,
 } from '@waypoint/shared-types';
 import type { StepExecutionResult } from './executor.js';
+import { installFeatures } from './dom-features.js';
 import {
   resolveLocator,
   isResolveFailure,
@@ -13,7 +15,7 @@ import {
   type LocatablePage,
   type LocatableHandle,
 } from './locate.js';
-import { heal, HealingError, type Thresholds } from './healer.js';
+import { heal, HealingError, scoreCandidate, type Thresholds } from './healer.js';
 
 export function adaptScope(scope: Page | Frame): LocatablePage {
   const wrap = (locator: PwLocator): LocatableHandle =>
@@ -52,6 +54,9 @@ export interface ActionOptions {
   allowedFamily?: LocatorFamily;
   healingEnabled?: boolean;
   thresholds?: Thresholds;
+  weights?: Readonly<FeatureScores>;
+  /** Experimental snapshot check for an otherwise accepted target. */
+  consistencyMinScore?: number;
   beforeAction?: (locator: PwLocator) => Promise<void>;
 }
 
@@ -68,6 +73,9 @@ export async function executeElementAction(
   let resolvedLocator: Locator | undefined;
   let usedFallback = false;
   let telemetry: HealingTelemetry = { healingAttempted: false };
+  let targetConsistency:
+    | { score: number; minimum: number; rejected: boolean; durationMs: number }
+    | undefined;
   const chain = [step.primaryLocator, ...step.fallbackLocators];
   const coordinate =
     options.allowedFamily === 'coordinate'
@@ -186,14 +194,62 @@ export async function executeElementAction(
       selected = undefined;
     }
   }
+  if (selected && step.snapshot && options.consistencyMinScore !== undefined) {
+    const started = performance.now();
+    // Hold the checked node so a later ordinal shift cannot change the target.
+    if ('count' in selected)
+      selected = (await selected.elementHandle({
+        timeout: step.timeoutMs,
+      })) as ElementHandle<Element>;
+    try {
+      const owner = await selected.ownerFrame();
+      if (!owner) throw new Error('frame_mismatch: selected element detached');
+      await installFeatures(owner);
+    } catch (error) {
+      await selected.dispose();
+      throw error;
+    }
+    const actual = await (selected as ElementHandle<Element>).evaluate((el) =>
+      (
+        el.ownerDocument.defaultView as unknown as {
+          WaypointDOM: {
+            captureFeatures(el: Element): NonNullable<WorkflowStep['snapshot']>;
+          };
+        }
+      ).WaypointDOM.captureFeatures(el)
+    );
+    const { score } = scoreCandidate(actual, step.snapshot);
+    const minimum = options.consistencyMinScore;
+    const rejected = score < minimum;
+    targetConsistency = {
+      score,
+      minimum,
+      rejected,
+      durationMs: performance.now() - started,
+    };
+    if (rejected) {
+      await selected.dispose();
+      selected = undefined;
+    }
+  }
   if (!selected) {
     if (!options.healingEnabled || !step.snapshot)
-      throw new Error(
-        'locator_not_found: no visible target supports the recorded action'
+      throw Object.assign(
+        new Error('locator_not_found: no visible target supports the recorded action'),
+        targetConsistency ? { targetConsistency } : {}
       );
-    const decision = await heal(frame, step.snapshot, options.thresholds);
+    const decision = await heal(
+      frame,
+      step.snapshot,
+      options.thresholds,
+      options.weights
+    );
     telemetry = decision.telemetry;
-    if (!decision.selected) throw new HealingError(telemetry);
+    if (!decision.selected)
+      throw Object.assign(
+        new HealingError(telemetry),
+        targetConsistency ? { targetConsistency } : {}
+      );
     selected = decision.selected;
     resolvedLocator = telemetry.regeneratedLocator ?? undefined;
     usedFallback = true;
@@ -206,7 +262,11 @@ export async function executeElementAction(
   const timeout = step.timeoutMs;
   try {
     if (step.type === 'click') {
-      if (coordinate?.kind === 'coordinates' && !telemetry.healingAttempted)
+      if (
+        coordinate?.kind === 'coordinates' &&
+        !telemetry.healingAttempted &&
+        !targetConsistency
+      )
         await page.mouse.click(coordinate.x, coordinate.y, {
           button: step.button,
           clickCount: step.clickCount,
@@ -232,9 +292,17 @@ export async function executeElementAction(
   } catch (error) {
     if (telemetry.healingAttempted && error instanceof Error)
       Object.assign(error, { telemetry });
+    if (targetConsistency && error instanceof Error)
+      Object.assign(error, { targetConsistency });
     throw error;
   } finally {
     if (!('count' in selected)) await selected.dispose();
   }
-  return { resolvedLocator, usedFallback, resolvedTruthId, ...telemetry };
+  return {
+    resolvedLocator,
+    usedFallback,
+    resolvedTruthId,
+    ...telemetry,
+    ...(targetConsistency ? { targetConsistency } : {}),
+  };
 }

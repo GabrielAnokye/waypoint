@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 
 const extensionRoot = process.cwd();
 const packageJsonPath = resolve(extensionRoot, 'package.json');
-const outputDir = resolve(extensionRoot, 'dist');
+const outputDir = resolve(extensionRoot, process.env.WAYPOINT_EXTENSION_OUT_DIR ?? 'dist');
 const manifestPath = resolve(outputDir, 'manifest.json');
 
 const packageJson = JSON.parse(await readFile(packageJsonPath, 'utf8'));

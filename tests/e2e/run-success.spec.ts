@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import type { RunGraph } from '@waypoint/shared-types';
 
 const sampleRecording = {
   recordingId: 'rec_e2e_success',
@@ -10,7 +11,7 @@ const sampleRecording = {
       type: 'navigate',
       atMs: 0,
       tabId: 't1',
-      url: 'https://example.com'
+      url: 'http://127.0.0.1:3211/submit-demo',
     },
     {
       eventId: 'e2',
@@ -19,14 +20,17 @@ const sampleRecording = {
       tabId: 't1',
       target: {
         primaryLocator: { kind: 'role', role: 'button', name: 'Submit' },
-        fallbackLocators: []
+        dataTruthId: 'api-submit',
+        fallbackLocators: [],
       },
-      button: 'left'
-    }
-  ]
+      button: 'left',
+    },
+  ],
 };
 
-test('POST /recordings compiles and persists, then run succeeds', async ({ request }) => {
+test('POST /recordings compiles and persists, then run succeeds', async ({
+  request,
+}) => {
   // 1. Save a recording.
   const save = await request.post('/recordings', { data: sampleRecording });
   expect(save.ok()).toBeTruthy();
@@ -53,7 +57,7 @@ test('POST /recordings compiles and persists, then run succeeds', async ({ reque
   expect(runId).toBeTruthy();
 
   // 4. Poll until completed.
-  let runGraph: { run: { status: string }; steps: unknown[]; artifacts: unknown[] } | null = null;
+  let runGraph: RunGraph | null = null;
   for (let i = 0; i < 30; i++) {
     await new Promise((r) => setTimeout(r, 100));
     const resp = await request.get(`/runs/${runId}`);
@@ -69,17 +73,32 @@ test('POST /recordings compiles and persists, then run succeeds', async ({ reque
   expect(runGraph).not.toBeNull();
   expect(runGraph!.run.status).toBe('succeeded');
   expect(runGraph!.steps.length).toBeGreaterThanOrEqual(2);
+  expect(runGraph!.steps.find((step) => step.stepType === 'click')).toMatchObject({
+    expectedTruthId: 'api-submit',
+    resolvedTruthId: 'api-submit',
+    truthClassification: 'true_positive',
+  });
 });
 
 test('GET /runs lists runs for a workflow', async ({ request }) => {
   // Save + run first.
   const save = await request.post('/recordings', { data: sampleRecording });
+  expect(save.ok()).toBe(true);
   const { workflowId } = (await save.json()) as { workflowId: string };
-  await request.post(`/workflows/${workflowId}/run`, { data: {} });
-  await new Promise((r) => setTimeout(r, 300));
-
-  const resp = await request.get(`/runs?workflowId=${workflowId}`);
-  expect(resp.ok()).toBeTruthy();
-  const { runs } = (await resp.json()) as { runs: Array<{ id: string }> };
-  expect(runs.length).toBeGreaterThanOrEqual(1);
+  const start = await request.post(`/workflows/${workflowId}/run`, { data: {} });
+  expect(start.ok()).toBe(true);
+  const { runId } = await start.json();
+  await expect
+    .poll(
+      async () => {
+        const resp = await request.get(`/runs?workflowId=${workflowId}`);
+        expect(resp.ok()).toBeTruthy();
+        const { runs } = (await resp.json()) as {
+          runs: Array<{ id: string; status: string }>;
+        };
+        return runs.find((run) => run.id === runId)?.status;
+      },
+      { timeout: 10_000 }
+    )
+    .toBe('succeeded');
 });

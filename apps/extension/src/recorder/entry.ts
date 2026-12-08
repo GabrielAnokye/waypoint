@@ -9,8 +9,12 @@
  */
 
 import { ContentRecorder } from './content-recorder.js';
+import { pickElement } from './pick-element.js';
 
-const win = window as Window & { __waypointRecorder__?: ContentRecorder | undefined };
+const win = window as Window & {
+  __waypointRecorder__?: ContentRecorder | undefined;
+  __waypointRecorderListener__?: boolean;
+};
 
 function sendEventsToSW(events: unknown[]) {
   try {
@@ -23,10 +27,15 @@ function sendEventsToSW(events: unknown[]) {
   }
 }
 
-if (!win.__waypointRecorder__) {
+if (!win.__waypointRecorderListener__) {
+  win.__waypointRecorderListener__ = true;
   console.info('[Waypoint:recorder] Content recorder script loaded on', window.location.href);
 
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+    if (message?.type === 'waypoint.recorder.pick-element') {
+      void pickElement().then(sendResponse);
+      return true;
+    }
     if (message?.type === 'waypoint.recorder.init') {
       if (win.__waypointRecorder__) {
         console.info('[Waypoint:recorder] Already running, skipping init.');
@@ -95,5 +104,6 @@ if (!win.__waypointRecorder__) {
   }
   sendReadySignal();
 } else {
-  console.info('[Waypoint:recorder] Already loaded, skipping re-init.');
+  // A restart on the same document still needs the service worker handshake.
+  void chrome.runtime.sendMessage({ type: 'waypoint.content-recorder-ready' }).catch(() => {});
 }

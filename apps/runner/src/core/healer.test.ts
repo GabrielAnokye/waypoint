@@ -315,6 +315,28 @@ describe('real Chromium healing integration', () => {
           );
         }
   }, 60000);
+  it('keeps the dropdown open after a cosmetic click and submits the embedded form after attribute mutation', async () => {
+    await page.goto(
+      `${server.url}/dropdowns.html?mutation=cosmetic&seed=workflow-regression`
+    );
+    await page.locator('[data-truth-id="custom-trigger"]').click();
+    const high = page.locator('[data-truth-id="opt-high"]');
+    expect(await high.isVisible()).toBe(true);
+    await high.click();
+    expect(await page.locator('[data-truth-id="selection-result"]').textContent()).toBe(
+      'custom: High'
+    );
+
+    for (const query of ['', '?mutation=attribute&seed=workflow-regression']) {
+      await page.goto(`${server.url}/iframe.html${query}`);
+      const form = page.frame({ name: 'form-frame' })!;
+      await form.locator('[data-truth-id="iframe-name-input"]').fill('Fixture tester');
+      await form.locator('[data-truth-id="iframe-submit"]').click();
+      expect(await form.locator('[data-truth-id="iframe-result"]').textContent()).toBe(
+        'Submitted: Fixture tester'
+      );
+    }
+  });
   it('moves viewport centers 80–250px using layout CSS alone and preserves names', async () => {
     await page.setContent(sample);
     await installFeatures(page.mainFrame());

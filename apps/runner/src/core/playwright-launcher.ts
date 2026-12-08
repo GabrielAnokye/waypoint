@@ -101,6 +101,12 @@ export interface PlaywrightLauncherOptions {
   headless?: boolean;
   /** Restrict benchmark execution to one family; omit for normal replay. */
   allowedFamily?: LocatorFamily;
+  /** Use a caller-owned process while still creating a fresh isolated context. */
+  isolatedBrowser?: Browser;
+  /** Configure the new isolated page before the first workflow step. */
+  onIsolatedPage?: (page: Page) => Promise<void>;
+  /** Element highlighting is for visible playback, not timed experiments. */
+  highlight?: boolean;
   /** Explicit opt-in; raw baseline replay remains unchanged. */
   healingEnabled?: boolean;
   /** Slow down actions by this many ms for visibility. Default: 0. */
@@ -168,7 +174,8 @@ export class PlaywrightBrowserLauncher implements BrowserLauncher {
       launchOptions.headless = this.options.headless;
     if (this.options.slowMo !== undefined) launchOptions.slowMo = this.options.slowMo;
 
-    this.browser = await chromium.launch(launchOptions);
+    this.browser =
+      this.options.isolatedBrowser ?? (await chromium.launch(launchOptions));
 
     const contextOptions: Parameters<Browser['newContext']>[0] = {
       viewport: { width: 1280, height: 800 },
@@ -184,6 +191,7 @@ export class PlaywrightBrowserLauncher implements BrowserLauncher {
 
     this.context = await this.browser.newContext(contextOptions);
     const page = await this.context.newPage();
+    await this.options.onIsolatedPage?.(page);
     const alias = `tab_${this.tabAliasCounter++}`;
     this.pages.set(alias, page);
     this.activePage = page;
@@ -301,7 +309,12 @@ export class PlaywrightBrowserLauncher implements BrowserLauncher {
             ? { allowedFamily: this.options.allowedFamily }
             : {}),
           healingEnabled: ctx.healingEnabled ?? this.options.healingEnabled ?? false,
-          beforeAction: (locator) => this.highlightElement(page, locator),
+          ...(this.options.highlight === false
+            ? {}
+            : {
+                beforeAction: (locator: PwLocator) =>
+                  this.highlightElement(page, locator),
+              }),
         });
 
       case 'waitFor':
@@ -709,10 +722,12 @@ export class PlaywrightBrowserLauncher implements BrowserLauncher {
       this.context = null;
     }
     if (this.browser) {
-      try {
-        await this.browser.close();
-      } catch {
-        /* swallow */
+      if (this.browser !== this.options.isolatedBrowser) {
+        try {
+          await this.browser.close();
+        } catch {
+          /* swallow */
+        }
       }
       this.browser = null;
     }

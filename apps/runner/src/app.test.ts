@@ -646,6 +646,14 @@ describe('workflow definition + versions', () => {
       });
       expect(updateRes.statusCode).toBe(200);
 
+      const stale = await r.app.inject({
+        method: 'PUT',
+        url: `/workflows/${wfId}/definition`,
+        payload: { expectedWorkflowVersion: 1, name: 'Stale editor' },
+      });
+      expect(stale.statusCode).toBe(409);
+      expect(stale.json()).toMatchObject({ error: 'workflow_version_conflict' });
+
       // Check versions
       const versionsRes = await r.app.inject({
         method: 'GET',

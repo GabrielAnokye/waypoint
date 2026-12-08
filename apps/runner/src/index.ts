@@ -16,7 +16,7 @@ const env = resolveRunnerEnv();
  * where the file-backed database and browser get wired in, so nothing
  * in the test suite accidentally persists data or launches Chromium.
  */
-const paths = ensureRuntimeDirectories(createRuntimePaths());
+const paths = ensureRuntimeDirectories(createRuntimePaths(undefined, undefined, env.WAYPOINT_RUNTIME_DIR));
 const database = openWaypointDatabase(paths.databaseFile);
 
 function createLauncher(): BrowserLauncher {

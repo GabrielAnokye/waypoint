@@ -168,7 +168,7 @@ function getLabelText(el: Element): string | undefined {
   return undefined;
 }
 
-function buildTarget(el: Element): Target {
+export function buildTarget(el: Element): Target {
   const role = getRole(el);
   const name = getAccessibleName(el);
   const labelText = getLabelText(el);

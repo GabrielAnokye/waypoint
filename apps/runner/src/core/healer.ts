@@ -11,6 +11,13 @@ import { installFeatures } from './dom-features.js';
 export const INTERACTIVE_SELECTOR =
   'button,input:not([type="hidden"]),select,textarea,a[href],[role],[tabindex],[onclick]';
 export const DEFAULT_THRESHOLDS = { score: 0.75, margin: 0.15 };
+export const DEFAULT_WEIGHTS: Readonly<FeatureScores> = {
+  semantic: 0.35,
+  text: 0.25,
+  attributes: 0.2,
+  structural: 0.1,
+  position: 0.1,
+};
 export interface Thresholds {
   score: number;
   margin: number;
@@ -79,7 +86,8 @@ function texts(s: ElementSnapshot): string[] {
 /** Pure scorer: accesses only declared features; never reads grading metadata. */
 export function scoreCandidate(
   candidate: ElementSnapshot,
-  recorded: ElementSnapshot
+  recorded: ElementSnapshot,
+  weights = DEFAULT_WEIGHTS
 ): { score: number; features: FeatureScores } {
   const semantic =
     0.43 * (candidate.role && candidate.role === recorded.role ? 1 : 0) +
@@ -110,22 +118,23 @@ export function scoreCandidate(
     features,
     score: Math.min(
       1,
-      0.35 * semantic +
-        0.25 * text +
-        0.2 * attributes +
-        0.1 * structural +
-        0.1 * position
+      weights.semantic * semantic +
+        weights.text * text +
+        weights.attributes * attributes +
+        weights.structural * structural +
+        weights.position * position
     ),
   };
 }
 export function rankCandidates(
   candidates: Array<{ index: number; snapshot: ElementSnapshot }>,
-  snapshot: ElementSnapshot
+  snapshot: ElementSnapshot,
+  weights = DEFAULT_WEIGHTS
 ): HealingCandidate[] {
   return candidates
     .map((c) => ({
       index: c.index,
-      ...scoreCandidate(c.snapshot, snapshot),
+      ...scoreCandidate(c.snapshot, snapshot, weights),
       tagName: c.snapshot.tagName,
       accessibleName: c.snapshot.accessibleName,
     }))
@@ -186,11 +195,12 @@ export async function enumerateCandidates(frame: Frame): Promise<Candidate[]> {
 export async function heal(
   frame: Frame,
   snapshot: ElementSnapshot,
-  thresholds = DEFAULT_THRESHOLDS
+  thresholds = DEFAULT_THRESHOLDS,
+  weights = DEFAULT_WEIGHTS
 ): Promise<HealingDecision> {
   const started = performance.now();
   const candidates = await enumerateCandidates(frame);
-  const ranked = rankCandidates(candidates, snapshot);
+  const ranked = rankCandidates(candidates, snapshot, weights);
   const telemetry = gateCandidates(ranked, thresholds);
   let selected: PwLocator | undefined;
   try {

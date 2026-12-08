@@ -36,6 +36,7 @@ interface RecordingSession {
 let session: RecordingSession | null = null;
 let pendingInitTabId: number | null = null;
 let pendingInitStartedAtMs = 0;
+let picking = false;
 
 function generateId(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
@@ -43,7 +44,40 @@ function generateId(prefix: string): string {
 
 // ---- Message handler ----
 
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.type === 'waypoint.rebind-element') {
+    if (sender.url !== chrome.runtime.getURL('sidepanel.html') || session?.active || picking) {
+      sendResponse({ ok: false, message: 'Finish the current recording or selection before rebinding.' });
+      return false;
+    }
+    picking = true;
+    void (async () => {
+      try {
+        const windowId = message.windowId;
+        if (!Number.isInteger(windowId) || windowId < 0) throw new Error('Cannot identify the side panel window.');
+        const [tab] = await chrome.tabs.query({ active: true, windowId });
+        if (tab?.id === undefined || !isRecordableUrl(tab.url) || tab.pendingUrl)
+          throw new Error('Open the workflow page in this window before rebinding.');
+        const [injection] = await chrome.scripting.executeScript({
+          target: { tabId: tab.id, frameIds: [0] },
+          files: ['scripts/content-recorder.js'],
+        });
+        const current = await chrome.tabs.get(tab.id);
+        if (!current.active || current.windowId !== windowId || current.url !== tab.url || current.pendingUrl)
+          throw new Error('The selected tab changed. Start the selection again.');
+        const response = await chrome.tabs.sendMessage(tab.id, { type: 'waypoint.recorder.pick-element' }, {
+          frameId: 0,
+          ...(injection?.documentId ? { documentId: injection.documentId } : {}),
+        });
+        sendResponse(response);
+      } catch (error) {
+        sendResponse({ ok: false, message: error instanceof Error ? error.message : 'Element selection failed.' });
+      } finally {
+        picking = false;
+      }
+    })();
+    return true;
+  }
   if (message?.type === 'waypoint.playback.captureTarget') {
     void captureAttachedTarget(message.windowId).then(
       (payload) => sendResponse({ ok: true, payload }),
@@ -103,6 +137,10 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
 
   if (message?.type === 'waypoint.recording.start') {
+    if (picking) {
+      sendResponse({ ok: false, message: 'Finish element selection before recording.' });
+      return false;
+    }
     if (session?.active) {
       sendResponse({ ok: false, message: 'Recording already in progress.' });
       return false;

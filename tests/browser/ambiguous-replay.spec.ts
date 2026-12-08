@@ -154,7 +154,7 @@ test.beforeAll(async () => {
 });
 
 test.beforeEach(async ({ request }, info) => {
-  const extensionPath = resolve('apps/extension/dist');
+  const extensionPath = resolve(process.env.WAYPOINT_TEST_RUNTIME!, 'extension');
   const launch = () =>
     chromium.launchPersistentContext(info.outputPath('profile'), {
       channel: 'chromium',
@@ -661,11 +661,6 @@ test('the real side panel Run in open browser button replays in its active webpa
       throw new Error(JSON.stringify(response.exceptionDetails));
     return (response.result as { value?: unknown })?.value;
   }
-  // Redirect only this native panel's HTTP client to the fresh test runner.
-  await panelEvaluate(`(() => {
-    const original = globalThis.fetch.bind(globalThis);
-    globalThis.fetch = (input, init) => original(typeof input === 'string' ? input.replace('http://127.0.0.1:3100', 'http://127.0.0.1:3101') : input, init);
-  })()`);
   const before = [...context.pages()];
   const buttonExpression = `Array.from(document.querySelectorAll('section.wp-card')).find(card => Array.from(card.querySelectorAll('p.wp-label')).some(label => label.textContent === ${JSON.stringify(workflow.name)}))?.querySelectorAll('button')[1]`;
   await expect.poll(() => panelEvaluate(`Boolean(${buttonExpression})`)).toBe(true);

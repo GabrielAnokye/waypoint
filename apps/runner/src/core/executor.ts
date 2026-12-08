@@ -35,6 +35,12 @@ export interface ExecuteStepContext {
  * `truthClassification` classifies whether it was a True Positive, False Positive, or True Negative.
  */
 export interface StepExecutionResult extends HealingTelemetry {
+  targetConsistency?: {
+    score: number;
+    minimum: number;
+    rejected: boolean;
+    durationMs: number;
+  };
   resolvedLocator?: Locator | undefined;
   usedFallback?: boolean | undefined;
   resolvedTruthId?: string | undefined;

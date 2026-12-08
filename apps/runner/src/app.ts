@@ -47,7 +47,7 @@ import type { RunnerEnv } from './env.js';
  */
 export type RunnerServerEnv = Pick<
   RunnerEnv,
-  'RUNNER_HOST' | 'RUNNER_PORT' | 'LOG_LEVEL'
+  'RUNNER_HOST' | 'RUNNER_PORT' | 'LOG_LEVEL' | 'WAYPOINT_RUNTIME_DIR'
 >;
 
 export interface RunnerServer {
@@ -83,7 +83,7 @@ export function buildRunnerServer(
     level: env.LOG_LEVEL,
     name: 'waypoint-runner',
   });
-  const runtimePaths = createRuntimePaths();
+  const runtimePaths = createRuntimePaths(undefined, undefined, env.WAYPOINT_RUNTIME_DIR);
   const app = Fastify({ logger: false });
 
   const repository =
@@ -421,6 +421,13 @@ export function buildRunnerServer(
     const existing = repository.getLatestWorkflowDefinition(workflowId);
     if (!existing) return reply.code(404).send({ error: 'workflow_not_found' });
 
+    if (parsed.data.expectedWorkflowVersion !== undefined &&
+      parsed.data.expectedWorkflowVersion !== existing.workflowVersion) {
+      return reply.code(409).send({
+        error: 'workflow_version_conflict',
+        message: 'The workflow changed since this editor opened. Reopen it before saving.',
+      });
+    }
     const updated: Workflow = {
       ...existing,
       ...(parsed.data.name !== undefined && { name: parsed.data.name }),

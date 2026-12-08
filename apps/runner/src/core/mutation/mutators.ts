@@ -292,7 +292,7 @@ function rewriteScriptReferences(
         );
     return source
       .replace(
-        /(querySelector(?:All)?\(\s*['"])([^'"]+)(['"])/g,
+        /((?:querySelector(?:All)?|closest|matches)\(\s*['"])([^'"]+)(['"])/g,
         (_m, prefix: string, selector: string, suffix: string) =>
           prefix +
           selector.replace(/\.([a-zA-Z][\w-]*)/g, (_c, cls: string) =>
@@ -345,7 +345,7 @@ const COPY: Record<string, string> = {
 };
 function changeCopy(value: string): string {
   return value.replace(
-    /sign in|submit|delete|search|save|next|confirm|cancel|email|name|load|open|edit/gi,
+    /\b(?:sign in|submit|delete|search|save|next|confirm|cancel|email|name|load|open|edit)\b/gi,
     (token) => COPY[token.toLowerCase()] ?? token
   );
 }

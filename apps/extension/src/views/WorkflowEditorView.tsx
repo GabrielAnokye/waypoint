@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import type { Locator, Workflow, WorkflowStep } from '@waypoint/shared-types';
+import { TargetSchema, type Locator, type Workflow, type WorkflowStep } from '@waypoint/shared-types';
 
 import { api } from '../api';
 import { useUndoRedo } from '../hooks/useUndoRedo';
 import { useExtensionStore } from '../store';
+import { rebindStep } from '../rebind-step';
 
 // ---- Helpers ----
 
@@ -86,7 +87,7 @@ function StepEditor({ step, index, onChange, onTest, onRunFrom, onRerecordFrom, 
         <span style={{ fontWeight: 700, fontSize: 13, color: '#0d5b86', minWidth: 22 }}>
           {index + 1}.
         </span>
-        <span style={{ fontWeight: 600, fontSize: 13, flex: 1 }}>{stepLabel(step)}</span>
+        <span style={{ fontWeight: 600, fontSize: 13, flex: 1, overflowWrap: 'anywhere' }}>{stepLabel(step)}</span>
         <span style={{ fontSize: 11, color: '#687582' }}>{step.type}</span>
         <span style={{ fontSize: 12 }}>{expanded ? '\u25B2' : '\u25BC'}</span>
       </div>
@@ -513,6 +514,8 @@ export function WorkflowEditorView() {
     canUndo,
     canRedo
   } = useUndoRedo<WorkflowStep[]>([]);
+  const stepsRef = useRef(steps);
+  stepsRef.current = steps;
 
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -587,6 +590,7 @@ export function WorkflowEditorView() {
         name: name.trim(),
         ...(description.trim() ? { description: description.trim() } : { description: '' }),
         steps,
+        ...(workflow ? { expectedWorkflowVersion: workflow.workflowVersion } : {}),
         changeSummary: 'Updated via workflow editor'
       });
       setWorkflow(result.workflow);
@@ -686,41 +690,30 @@ export function WorkflowEditorView() {
 
   // Rebind element
   const handleRebind = async (index: number) => {
+    const original = steps[index];
+    if (rebindingStep !== null || !original || !('primaryLocator' in original)) return;
+    if (original.framePath?.length) {
+      setStatus('error', 'Element selection is available for top-level elements. Edit this frame locator manually.');
+      return;
+    }
     setRebindingStep(index);
-    setStatus('ready', `Click an element on the page to rebind step ${index + 1}. The content script will capture the new selectors.`);
-
-    // Send a message to the SW to enter rebind mode
+    setStatus('ready', `Click the replacement for step ${index + 1} on the page or press Esc to cancel.`);
     try {
-      const response = await new Promise<{ ok: boolean; payload?: { target: unknown } }>((resolve) => {
-        chrome.runtime.sendMessage(
-          { type: 'waypoint.rebind-element', stepIndex: index },
-          (res) => {
-            if (chrome.runtime.lastError) {
-              resolve({ ok: false });
-            } else {
-              resolve(res ?? { ok: false });
-            }
-          }
-        );
-      });
-
-      if (response.ok && response.payload?.target) {
-        const target = response.payload.target as { primaryLocator: Locator; fallbackLocators: Locator[] };
-        const step = steps[index]!;
-        if ('primaryLocator' in step) {
-          const updated = {
-            ...step,
-            primaryLocator: target.primaryLocator,
-            fallbackLocators: target.fallbackLocators
-          } as WorkflowStep;
-          handleStepChange(index, updated);
-          setStatus('ready', `Step ${index + 1} rebound to new element.`);
-        }
-      } else {
-        setStatus('error', 'Rebind cancelled or no element selected.');
-      }
-    } catch {
-      setStatus('error', 'Rebind failed. Make sure a page is active.');
+      const window = await chrome.windows.getCurrent();
+      if (window.id === undefined) throw new Error('Cannot identify this side panel window.');
+      const response = await api.pickReplacement(window.id);
+      if (!response.ok || !response.payload) throw new Error(response.message ?? 'No element selected.');
+      const store = useExtensionStore.getState();
+      if (store.selectedWorkflowId !== selectedWorkflowId || store.view !== 'workflow-editor') return;
+      const target = TargetSchema.parse(response.payload.target);
+      const update = rebindStep(stepsRef.current, original, target);
+      if (!update) throw new Error('The original step changed while selecting. Try again.');
+      pushSteps(update.steps);
+      setStatus('ready', update.linkedWait
+        ? 'Replacement and its generated wait are ready. Save to create a new revision.'
+        : 'Replacement is ready. Save to create a new revision.');
+    } catch (error) {
+      setStatus('error', error instanceof Error ? error.message : 'Element selection failed.');
     } finally {
       setRebindingStep(null);
     }
@@ -835,7 +828,7 @@ export function WorkflowEditorView() {
               >
                 &#9660;
               </button>
-              <div style={{ flex: 1 }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
                 <StepEditor
                   step={step}
                   index={i}

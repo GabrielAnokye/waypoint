@@ -18,14 +18,14 @@ failed step can be repaired automatically instead of re-recorded by hand.
 ## Locator Strategy Taxonomy
 
 Every recorded step carries one primary locator plus an ordered fallback chain.
-Strategies group into three families, which are the independent variable of the
-study:
+The benchmark evaluates four locator families independently.
 
 | Family | Strategies | Binds to |
 | --- | --- | --- |
 | Coordinate | `coordinates` | Absolute viewport position |
 | Structural | `css`, `xpath` | DOM shape, class names, attributes |
-| Intent-based | `role`, `label`, `text`, `testId`, `placeholder` | Accessibility semantics and visible meaning |
+| Intent-based | `role`, `label`, `text`, `placeholder` | Accessibility semantics and visible meaning |
+| Test contract | `testId` | Explicit hooks such as `data-testid` |
 
 The hypothesis is that intent-based locators survive structural and cosmetic
 change substantially better than structural or coordinate locators, because they
@@ -74,8 +74,9 @@ pnpm benchmark:run
 
 This executes 16,800 baseline evaluations, 16,800 evaluations with healing,
 and 840 additional ambiguous-Delete threshold trials. Progress and complete
-result tables print in the terminal. JSON, CSV, the frozen captured workflows,
-raw observations and a SHA-256 manifest are written to
+result tables print in the terminal. JSON, CSV, frozen workflows, raw observations,
+and a SHA-256 manifest go to a new timestamped directory under
+`data/benchmark-runs/`. The published November results are available in
 [`docs/benchmark-results/`](docs/benchmark-results/BENCHMARK-REPORT.md).
 
 For a short rehearsal without replacing the committed empirical results:
@@ -90,3 +91,19 @@ mutations can be combined). Ordinary replay keeps healing disabled; enable it
 with `healingEnabled: true` in the run request. See
 [benchmark methodology](docs/BENCHMARK-METHODOLOGY.md) for scoring, experimental
 controls, denominators, and limitations.
+
+## Final evaluation suites
+
+Build the runner, then choose a suite and a new output directory.
+
+```sh
+pnpm build
+node apps/runner/dist/core/research/cli.js sequential /tmp/waypoint-sequential
+```
+
+The other suites are `external-live`, `real-world-mutations`, `thresholds`,
+and `consistency`. Each writes raw observations, summaries, and a manifest with
+its runtime and source provenance. `external-live` uses public read-only
+interactions and browser-local TodoMVC state. `real-world-mutations` downloads a
+pinned TodoMVC distribution and serves it on loopback. `thresholds` writes
+separate confidence-policy and feature-weight results.

@@ -9,7 +9,7 @@
 import type { Schedule, SchedulePattern } from '@waypoint/shared-types';
 
 const ALARM_PREFIX = 'wp-schedule:';
-const RUNNER_BASE = 'http://127.0.0.1:3100';
+const RUNNER_BASE = import.meta.env.VITE_RUNNER_BASE_URL || 'http://127.0.0.1:3100';
 
 // ---- Next-run calculation ----
 

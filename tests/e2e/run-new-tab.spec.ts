@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import type { RunGraph } from '@waypoint/shared-types';
 
 const multiTabRecording = {
   recordingId: 'rec_e2e_newtab',
@@ -10,21 +11,21 @@ const multiTabRecording = {
       type: 'navigate',
       atMs: 0,
       tabId: 't1',
-      url: 'https://example.com'
+      url: 'http://127.0.0.1:3211',
     },
     {
       eventId: 'e2',
       type: 'tabOpened',
       atMs: 100,
       tabId: 't2',
-      initialUrl: 'https://example.com/new'
+      initialUrl: 'http://127.0.0.1:3211/new',
     },
     {
       eventId: 'e3',
       type: 'navigate',
       atMs: 200,
       tabId: 't2',
-      url: 'https://example.com/dashboard'
+      url: 'http://127.0.0.1:3211/dashboard',
     },
     {
       eventId: 'e4',
@@ -33,15 +34,16 @@ const multiTabRecording = {
       tabId: 't2',
       target: {
         primaryLocator: { kind: 'role', role: 'button', name: 'Refresh' },
-        fallbackLocators: []
+        dataTruthId: 'api-refresh',
+        fallbackLocators: [],
       },
-      button: 'left'
-    }
-  ]
+      button: 'left',
+    },
+  ],
 };
 
 test('multi-tab workflow compiles to newTab + goto + click and runs successfully', async ({
-  request
+  request,
 }) => {
   const save = await request.post('/recordings', { data: multiTabRecording });
   expect(save.ok()).toBeTruthy();
@@ -51,7 +53,7 @@ test('multi-tab workflow compiles to newTab + goto + click and runs successfully
   expect(start.ok()).toBeTruthy();
   const { runId } = (await start.json()) as { runId: string };
 
-  let runGraph: { run: { status: string }; steps: unknown[] } | null = null;
+  let runGraph: RunGraph | null = null;
   for (let i = 0; i < 30; i++) {
     await new Promise((r) => setTimeout(r, 100));
     const resp = await request.get(`/runs/${runId}`);
@@ -68,4 +70,9 @@ test('multi-tab workflow compiles to newTab + goto + click and runs successfully
   expect(runGraph!.run.status).toBe('succeeded');
   // Should have at least: goto(t1) + newTab(t2) + goto(t2) + waitFor + click(t2)
   expect(runGraph!.steps.length).toBeGreaterThanOrEqual(4);
+  expect(runGraph!.steps.find((step) => step.stepType === 'click')).toMatchObject({
+    expectedTruthId: 'api-refresh',
+    resolvedTruthId: 'api-refresh',
+    truthClassification: 'true_positive',
+  });
 });

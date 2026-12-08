@@ -10,7 +10,7 @@ export default defineConfig({
   plugins: [react()],
   publicDir: false,
   build: {
-    outDir: 'dist',
+    outDir: process.env.WAYPOINT_EXTENSION_OUT_DIR ?? 'dist',
     emptyOutDir: !watchMode,
     sourcemap: true,
     target: 'es2022',

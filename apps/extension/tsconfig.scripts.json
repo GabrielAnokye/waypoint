@@ -10,6 +10,7 @@
     "tsBuildInfoFile": "dist-types/scripts/.tsbuildinfo"
   },
   "include": [
+    "src/vite-env.d.ts",
     "src/content-script.ts",
     "src/service-worker.ts",
     "src/scheduler.ts",

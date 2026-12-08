@@ -174,8 +174,12 @@ export interface BenchmarkOptions {
 export async function runBenchmark(options: BenchmarkOptions = {}): Promise<void> {
   const repetitions = options.repetitions ?? 5;
   const workers = options.workers ?? 4;
-  const outputDir = path.resolve(options.outputDir ?? 'docs/benchmark-results');
-  await fs.mkdir(outputDir, { recursive: true });
+  const outputDir = path.resolve(
+    options.outputDir ??
+      path.join('data', 'benchmark-runs', new Date().toISOString().replaceAll(':', '-'))
+  );
+  await fs.mkdir(path.dirname(outputDir), { recursive: true });
+  await fs.mkdir(outputDir); // A run must never replace published observations.
   const startedAt = new Date().toISOString();
   const server = await startMutationServer();
   const browser = await chromium.launch({ headless: true });

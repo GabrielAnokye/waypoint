@@ -992,6 +992,7 @@ export const CreateScheduleRequestSchema = z.object({
 
 /** PUT /workflows/:id/definition request — full workflow step editing. */
 export const UpdateWorkflowDefinitionRequestSchema = z.object({
+  expectedWorkflowVersion: z.number().int().positive().optional(),
   name: z.string().min(1).optional(),
   description: z.string().optional(),
   steps: z.array(WorkflowStepSchema).min(1).optional(),

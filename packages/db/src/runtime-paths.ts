@@ -18,9 +18,9 @@ export interface RuntimePaths {
  */
 export function createRuntimePaths(
   appName = 'waypoint',
-  homeDirectory = homedir()
+  homeDirectory = homedir(),
+  baseDir = join(homeDirectory, `.${appName}`)
 ): RuntimePaths {
-  const baseDir = join(homeDirectory, `.${appName}`);
   const artifactsDir = join(baseDir, 'artifacts');
 
   return {

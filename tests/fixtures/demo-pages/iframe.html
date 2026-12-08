@@ -33,7 +33,7 @@
 </style></head>
 <body>
   <h3 data-testid="iframe-form-title" data-truth-id="iframe-form-title">Embedded Form</h3>
-  <form onsubmit="event.preventDefault(); document.getElementById(&quot;frame-result&quot;).textContent = &quot;Submitted: &quot; + document.getElementById(&quot;iframe-name&quot;).value;">
+  <form onsubmit="event.preventDefault(); document.getElementById(&amp;quot;frame-result&amp;quot;).textContent = &amp;quot;Submitted: &amp;quot; + document.getElementById(&amp;quot;iframe-name&amp;quot;).value;">
     <label for="iframe-name">Name</label>
     <input id="iframe-name" data-testid="iframe-name-input" data-truth-id="iframe-name-input" placeholder="Enter name" />
     <label for="iframe-email">Email</label>
@@ -57,9 +57,9 @@
 </style></head>
 <body>
   <h3 data-testid="iframe-actions-title" data-truth-id="iframe-actions-title">Action Buttons</h3>
-  <button data-testid="iframe-btn-approve" data-truth-id="iframe-btn-approve" onclick="log(&quot;Approved&quot;)">Approve</button>
-  <button data-testid="iframe-btn-reject" data-truth-id="iframe-btn-reject" onclick="log(&quot;Rejected&quot;)">Reject</button>
-  <button data-testid="iframe-btn-escalate" data-truth-id="iframe-btn-escalate" onclick="log(&quot;Escalated&quot;)">Escalate</button>
+  <button data-testid="iframe-btn-approve" data-truth-id="iframe-btn-approve" onclick="log(&amp;quot;Approved&amp;quot;)">Approve</button>
+  <button data-testid="iframe-btn-reject" data-truth-id="iframe-btn-reject" onclick="log(&amp;quot;Rejected&amp;quot;)">Reject</button>
+  <button data-testid="iframe-btn-escalate" data-truth-id="iframe-btn-escalate" onclick="log(&amp;quot;Escalated&amp;quot;)">Escalate</button>
   <div id="action-log" data-testid="iframe-action-log" data-truth-id="iframe-action-log"></div>
   <script>
     const logs = [];

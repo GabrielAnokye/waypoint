@@ -16,6 +16,7 @@ const BooleanFromEnv = (defaultValue: boolean) =>
 const RunnerEnvSchema = z.object({
   RUNNER_HOST: z.string().default('127.0.0.1'),
   RUNNER_PORT: z.coerce.number().int().positive().default(3100),
+  WAYPOINT_RUNTIME_DIR: z.string().min(1).optional(),
   LOG_LEVEL: z
     .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
     .default('info'),

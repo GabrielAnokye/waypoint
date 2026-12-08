@@ -35,11 +35,7 @@ function sendSWMessage<T = unknown>(message: unknown): Promise<SWResponse<T>> {
 
 // ---- Runner HTTP client ----
 
-const RUNNER_BASE =
-  (typeof import.meta !== 'undefined' &&
-    (import.meta as unknown as Record<string, Record<string, string>>).env
-      ?.VITE_RUNNER_BASE_URL) ||
-  'http://127.0.0.1:3100';
+const RUNNER_BASE = import.meta.env.VITE_RUNNER_BASE_URL || 'http://127.0.0.1:3100';
 
 async function runnerFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const headers: Record<string, string> = {
@@ -68,6 +64,9 @@ export const api = {
       type: 'waypoint.playback.captureTarget',
       windowId,
     }),
+
+  pickReplacement: (windowId: number) =>
+    sendSWMessage<{ target: unknown }>({ type: 'waypoint.rebind-element', windowId }),
 
   startRecording: (name: string) =>
     sendSWMessage<{ recordingId: string }>({
@@ -209,6 +208,7 @@ export const api = {
       steps?: WorkflowStep[];
       tags?: string[];
       changeSummary?: string;
+      expectedWorkflowVersion?: number;
     }
   ) =>
     runnerFetch<{ workflowId: string; workflowVersion: number; workflow: Workflow }>(
